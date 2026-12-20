@@ -1,0 +1,13 @@
+<schemalist>
+  <schema id="org.gnome.shell.extensions.focusink" path="/org/gnome/shell/extensions/focusink/">
+    <key name="touch-pad" type="b"><default>false</default></key>
+    <key name="focusink-live" type="as"><default>['&lt;Control&gt;&lt;Alt&gt;v']</default></key>
+    <key name="live-monitor" type="s"><default>'pointer'</default></key>
+    <key name="focusink-zoom" type="as"><default>['&lt;Control&gt;&lt;Alt&gt;z']</default></key>
+    <key name="focusink-draw" type="as"><default>['&lt;Control&gt;&lt;Alt&gt;d']</default></key>
+    <key name="focusink-in" type="as"><default>['&lt;Control&gt;&lt;Alt&gt;equal']</default></key>
+    <key name="focusink-out" type="as"><default>['&lt;Control&gt;&lt;Alt&gt;minus']</default></key>
+    <key name="initial-zoom" type="i"><range min="2" max="12"/><default>2</default></key>
+    <key name="pen-width" type="i"><range min="1" max="32"/><default>4</default></key>
+  </schema>
+</schemalist>
