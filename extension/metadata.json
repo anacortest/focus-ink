@@ -4,5 +4,5 @@
   "description": "Zoom and annotate a frozen view or magnify one interactive display.",
   "shell-version": ["51"],
   "settings-schema": "org.gnome.shell.extensions.focusink",
-  "version": 5
+  "version": 7
 }

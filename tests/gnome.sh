@@ -131,7 +131,7 @@ FocusInk.prototype.enable = function () {
                 }
                 touchscreen.notify_touch_up(now(), 0);
                 await wait();
-                if (this.pad.active) throw Error('pad stuck');
+                if (this.pad?.active) throw Error('pad stuck');
             };
             const oldX = this.view.x;
             await pressPad(1, 0, true);
@@ -166,9 +166,39 @@ FocusInk.prototype.enable = function () {
                 face.x + face.width > a.width || face.y + face.height > a.height))
                 throw Error('pad escaped viewport');
             console.log('TEST navigation and drag passed');
-            await shortcut(Clutter.KEY_v);
+            await pressPad(1, -1);
+            if (this.view.scale !== 2) throw Error('pad zoom in failed');
+            await pressPad(-1, -1);
+            if (this.view.scale !== 1.6) throw Error('pad zoom out failed');
+            await shortcut(Clutter.KEY_d);
+            if (!this.live || !this.pad.drawing) throw Error('live pen inactive');
+            const source = (x, y) => {
+                const [u, v] = this.view.point(x, y);
+                return [a.x + u, a.y + v];
+            };
+            touchscreen.notify_touch_down(now(), 0, ...source(250, 300));
+            await wait();
+            touchscreen.notify_touch_motion(now(), 0, ...source(450, 300));
+            await wait();
+            touchscreen.notify_touch_up(now(), 0);
+            await wait();
+            if (this.strokes.length !== 1 || this.strokes[0].points.length < 2 || this.drag)
+                throw Error('live ink failed');
+            const red = await pixel(a.x + 350, a.y + 300);
+            if (red.split(',').map(Number)[0] < 225) throw Error('live ink misplaced ' + red);
+            await pressPad(-1, 1);
+            if (this.pad.drawing || this.strokes.length || !this.live)
+                throw Error('live pen did not release input');
+            await pressPad(-1, 1);
+            if (!this.pad.drawing) throw Error('pad failed to enable live pen');
+            await shortcut(Clutter.KEY_d);
+            if (!this.live || this.root.reactive || this.pad.drawing || this.view.scale !== 1.6)
+                throw Error('keyboard failed to disable live pen');
+            await pressPad(1, 1);
+            console.log('TEST overlay actions passed');
             if (!device.device_matrix.equal(base)) throw Error('touch mapping not restored');
             if (this.root || this.timer) throw Error('live cleanup failed');
+            this.settings.set_boolean('touch-pad', false);
             this.settings.set_string('live-monitor', 'pointer');
             await shortcut(Clutter.KEY_v);
             if (!this.live || this.root.x !== m.x || !this.root.clip_to_allocation)
@@ -176,6 +206,21 @@ FocusInk.prototype.enable = function () {
             if (this.pad || !device.device_matrix.equal(base)) throw Error('other touchscreen changed');
             console.log('TEST touchscreen mapping passed', touchscreen.get_device_type());
             const savedX = this.photo.x;
+            await shortcut(Clutter.KEY_d);
+            if (!this.live || !this.root.reactive || !this.label.visible || this.pad)
+                throw Error('keyboard live pen unavailable without pad');
+            mouse.notify_button(now(), 1, Clutter.ButtonState.PRESSED);
+            await wait();
+            mouse.notify_relative_motion(now(), 120, 0);
+            await wait();
+            mouse.notify_button(now(), 1, Clutter.ButtonState.RELEASED);
+            await wait();
+            if (!(this.strokes[0]?.points.length > 1) || this.drag || this.photo.x !== savedX)
+                throw Error('mouse stroke failed or moved viewport');
+            await shortcut(Clutter.KEY_d);
+            if (!this.live || this.root.reactive || this.strokes.length || this.label.visible)
+                throw Error('live pen did not return to navigation');
+            console.log('TEST keyboard live pen passed');
             mouse.notify_relative_motion(now(), -800, 0);
             await wait();
             if (global.get_pointer()[0] >= m.x || this.root.x !== m.x || this.photo.x !== savedX)
@@ -194,7 +239,7 @@ JS
 /usr/bin/dbus-run-session -- bash -c '
 gsettings set org.gnome.shell welcome-dialog-last-shown-version 51.2
 gsettings set org.gnome.shell enabled-extensions "[\"focusink@macropad-utils.local\"]"
-timeout 23 gnome-shell --headless --wayland --no-x11 --virtual-monitor 1280x720 --virtual-monitor 1024x768
+timeout 30 gnome-shell --headless --wayland --no-x11 --virtual-monitor 1280x720 --virtual-monitor 1024x768
 ' >"$tmp/log" 2>&1 || true
 grep -E 'TEST|focusink|JS ERROR|Shell-CRITICAL' "$tmp/log" || tail "$tmp/log"
 grep -q 'TEST passed' "$tmp/log" && ! grep -q 'JS ERROR' "$tmp/log"

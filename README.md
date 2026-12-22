@@ -6,11 +6,11 @@ Focus Ink magnifies one monitor at a time on GNOME Shell 51. Use **live zoom** t
 | --- | --- |
 | `Ctrl+Alt+V` | Toggle live zoom on the configured display |
 | `Ctrl+Alt+Z` | Start frozen zoom under the pointer or exit the frozen view |
-| `Ctrl+Alt+D` | Start drawing at 1× or switch between pan and pen in a frozen view |
+| `Ctrl+Alt+D` | Toggle the live pen during live zoom, switch tools in a frozen view, or start drawing at 1× when idle |
 | `Ctrl+Alt+=` | Zoom in by a factor of 1.25, or start frozen zoom when idle |
 | `Ctrl+Alt+-` | Zoom out while active |
 
-**Compatibility** — Version 5 targets GNOME Shell 51. Tests run on GNOME Shell 51.2 under Wayland. Native X11 sessions are untested. The extension does not check the session protocol at startup.
+**Compatibility** — Version 7 targets GNOME Shell 51. Tests run on GNOME Shell 51.2 under Wayland. Native X11 sessions are untested. The extension does not check the session protocol at startup.
 
 ## Install or update
 
@@ -39,7 +39,13 @@ Open preferences and choose **Live zoom → Display**. Select a display by conne
 
 Press **Ctrl+Alt+V** to toggle live zoom. Adjust magnification with **Ctrl+Alt+=** and **Ctrl+Alt+−**. Zooming out to 1× exits. Move the pointer to pan. The pixel beneath it stays aligned for clicking. Moving to a different display leaves the zoom in place and the other display at normal size. When starting from another display, the target initially zooms around its center.
 
-Applications keep receiving mouse and keyboard input, including Escape and scrolling. Switching to drawing or frozen zoom ends live zoom. Changing the display setting, display layout or session mode also ends it. Use extended displays, since mirrored outputs share one image. Turn off GNOME’s built-in zoom to avoid applying its desktop-wide scaling.
+With the live pen off, applications keep receiving mouse and keyboard input, including Escape and scrolling. Starting frozen zoom with `Ctrl+Alt+Z` ends live zoom. Changing the display setting, display layout or session mode also ends it. Use extended displays, since mirrored outputs share one image. Turn off GNOME’s built-in zoom to avoid applying its desktop-wide scaling.
+
+### Drawing during live zoom
+
+Press **Ctrl+Alt+D** (or your configured drawing shortcut) to toggle the same live pen as the touch pad. This works even with the pad disabled or no touchscreen connected. A blue **Live pen** label appears on the zoomed monitor. Left-drag or draw with one finger. The view keeps updating, but pointer tracking pauses so the canvas stays steady. Use the zoom shortcuts or navigation pad to change the view.
+
+Press the drawing shortcut again or tap the pad’s pen button to discard the live ink and resume normal interaction at the current zoom. The pen only captures input on the zoomed monitor. For shapes and multiple colors, use frozen drawing.
 
 ## Touchscreens
 
@@ -51,12 +57,20 @@ A touchscreen mapped across multiple displays cannot be corrected independently 
 
 Enable **Preferences → Live zoom → Touch navigation arrows** before starting live zoom. The pad appears only on a display with a matching touchscreen mapping.
 
+| Left | Center | Right |
+| --- | --- | --- |
+| Zoom out | Pan up | Zoom in |
+| Pan left | Move pad | Pan right |
+| Live pen | Pan down | Exit live zoom |
+
+- Tap a magnifier to zoom one step. Zooming out to 1× exits. The red close button exits immediately.
+- Tap the pen to draw in red with one finger. The blue button indicates drawing is active. The live view keeps updating. Ink follows the desktop coordinates as you pan and zoom. Tap the pen again to clear the ink and return input to the app. Exiting also discards the ink.
 - Tap an arrow to pan 14% of the visible width or height.
 - Hold for more than 350 ms to continue moving. Dim arrows indicate the boundary.
 - Drag the center handle to reposition the pad anywhere on the zoomed display.
 - Tap the center to switch to the opposite lower corner. It starts on the right each session.
 
-The view stays put after release. Move the mouse before resuming mouse clicks so the view realigns with the pointer. Touch elsewhere to interact with apps. The pad is off by default and does not appear in frozen zoom or drawing mode.
+The view stays put after release. Move the mouse before resuming mouse clicks so the view realigns with the pointer. With the pen off, touch elsewhere to interact with apps. The pad is off by default and does not appear in frozen zoom or frozen drawing mode.
 
 ## Frozen zoom and drawing controls
 
@@ -84,10 +98,14 @@ Frozen mode uses GNOME's in-memory screenshot of the whole stage and clips the v
 
 ## Testing and packaging
 
-The integration test exercises simulated keyboard shortcuts, mouse drawing, live pixel updates, display isolation, touchscreen mapping and restoration, and navigation pad gestures. Check touch alignment and mixed display scaling on real hardware before relying on them for a presentation.
+The integration test exercises simulated keyboard shortcuts, mouse drawing, live pixel updates, display isolation, touchscreen mapping and restoration, navigation pad gestures, all four corner buttons and live ink placement. Check touch alignment and mixed display scaling on real hardware before relying on them for a presentation.
 
 
 - `make check` validates the settings schema and runs coordinate tests with GJS.
 - `make integration` launches a temporary headless GNOME Shell on a private session bus with two virtual monitors. Requires GNOME Shell 51, dbus-run-session and timeout.
 - `make pack` builds `focusink@macropad-utils.local.shell-extension.zip` in the repository root.
 - `gnome-extensions disable focusink@macropad-utils.local` stops the extension.
+
+## License
+
+Focus Ink can be redistributed and modified under the [GNU General Public License](LICENSE), version 3 or any later version (`GPL-3.0-or-later`).

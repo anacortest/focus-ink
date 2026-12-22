@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -135,14 +136,77 @@ export default class FocusInk extends Extension {
                 v.move(v.x - dx * v.width * fraction, v.y - dy * v.height * fraction);
                 this.anchor = [v.x / (1 - v.scale), v.y / (1 - v.scale)];
                 this.renderLive();
-            });
+            }, action => this.padAction(action));
             this.pad.update(this.view);
         }
+        // Pad buttons consume their own touches before they bubble here.
+        this.root.connect('event', (_, event) => this.drawLive(event));
         this.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
             this.updateLive();
             this.pad?.tick();
             return GLib.SOURCE_CONTINUE;
         });
+    }
+
+    padAction(action) {
+        if (action === 'exit') {
+            this.close();
+        } else {
+            this.command(action);
+        }
+    }
+
+    toggleLivePen() {
+        if (!this.ink) {
+            this.strokes = [];
+            this.createInk(this.monitor.width, this.monitor.height);
+            this.root.insert_child_above(this.ink, this.photo);
+            this.label = new St.Label({x: 16, y: 16, text: 'Live pen',
+                style: 'background-color: #2563eb; color: white; padding: 8px 14px; border-radius: 12px;'});
+            this.root.add_child(this.label);
+        }
+        this.root.reactive = !this.root.reactive;
+        this.label.visible = this.root.reactive;
+        this.drag = null;
+        this.strokes.length = 0;
+        this.ink.queue_repaint();
+        if (this.pad) {
+            this.pad.drawing = this.root.reactive;
+            this.pad.layout();
+        }
+    }
+
+    drawLive(event) {
+        if (!this.root.reactive)
+            return Clutter.EVENT_PROPAGATE;
+        const T = Clutter.EventType;
+        const type = event.type();
+        const mouse = type === T.BUTTON_PRESS || type === T.BUTTON_RELEASE || type === T.MOTION;
+        if (!mouse && ![T.TOUCH_BEGIN, T.TOUCH_UPDATE, T.TOUCH_END, T.TOUCH_CANCEL].includes(type))
+            return Clutter.EVENT_PROPAGATE;
+        if (mouse && type !== T.MOTION && event.get_button() !== 1)
+            return Clutter.EVENT_STOP;
+        const slot = mouse ? 'mouse' : event.get_event_sequence()?.get_slot();
+        // Physical touches have already passed through the inverse mapping.
+        // Mouse coordinates are still in the displayed viewport.
+        const point = () => {
+            const local = this.local(event.get_coords());
+            return mouse ? this.view.point(...local) : local;
+        };
+        if ((type === T.TOUCH_BEGIN || type === T.BUTTON_PRESS) && !this.drag) {
+            this.drag = {slot, points: [point()], shape: 'pen',
+                width: this.settings.get_int('pen-width') / this.view.scale, color: colors.r};
+            this.strokes.push(this.drag);
+            this.ink.queue_repaint();
+        } else if (this.drag && this.drag.slot === slot) {
+            if (type === T.TOUCH_UPDATE || type === T.MOTION) {
+                this.drag.points.push(point());
+                this.ink.queue_repaint();
+            } else {
+                this.drag = null;
+            }
+        }
+        return Clutter.EVENT_STOP;
     }
 
     updateLive() {
@@ -155,7 +219,7 @@ export default class FocusInk extends Extension {
         if (!moved && this.lastScale === v.scale)
             return;
         this.lastPointer = [x, y];
-        if (moved && inside) {
+        if (moved && inside && !this.root.reactive) {
             if (this.pad?.active)
                 this.pad.stop();
             this.anchor = this.local([x, y]);
@@ -171,6 +235,8 @@ export default class FocusInk extends Extension {
     renderLive() {
         const v = this.view;
         this.pad?.update(v);
+        if (this.strokes?.length)
+            this.ink.queue_repaint();
         this.photo.set_position(...v.frame(this.monitor));
         this.photo.set_scale(v.scale, v.scale);
         for (const mapping of this.touchMappings)
@@ -178,6 +244,10 @@ export default class FocusInk extends Extension {
     }
 
     async command(op) {
+        if (this.live && op === 'draw') {
+            this.toggleLivePen();
+            return;
+        }
         if (this.live && (op === 'in' || op === 'out')) {
             this.view.scale = Math.min(16, this.view.scale * (op === 'in' ? 1.25 : 0.8));
             if (this.view.scale <= 1)
@@ -235,6 +305,23 @@ export default class FocusInk extends Extension {
         }
     }
 
+    createInk(width, height) {
+        this.ink = new St.DrawingArea({width, height});
+        this.ink.connect('repaint', area => {
+            const cr = area.get_context();
+            try {
+                cr.translate(this.view.x, this.view.y);
+                cr.scale(this.view.scale, this.view.scale);
+                cr.setLineCap(Cairo.LineCap.ROUND);
+                cr.setLineJoin(Cairo.LineJoin.ROUND);
+                for (const stroke of this.strokes)
+                    drawStroke(cr, stroke);
+            } finally {
+                cr.$dispose();
+            }
+        });
+    }
+
     open(content, monitor, x, y, op) {
         this.monitor = monitor;
         const {width, height} = monitor;
@@ -250,20 +337,7 @@ export default class FocusInk extends Extension {
             x: monitor.x, y: monitor.y, width, height, style: 'background-color: black;'});
         this.photo = new Clutter.Actor({content, width: global.stage.width,
             height: global.stage.height});
-        this.ink = new St.DrawingArea({width, height});
-        this.ink.connect('repaint', area => {
-            const cr = area.get_context();
-            try {
-                cr.translate(this.view.x, this.view.y);
-                cr.scale(this.view.scale, this.view.scale);
-                cr.setLineCap(Cairo.LineCap.ROUND);
-                cr.setLineJoin(Cairo.LineJoin.ROUND);
-                for (const stroke of this.strokes)
-                    drawStroke(cr, stroke);
-            } finally {
-                cr.$dispose();
-            }
-        });
+        this.createInk(width, height);
         this.label = new St.Label({x: 16, y: 16,
             style: 'background-color: rgba(15,18,26,0.86); color:white; padding: 8px 14px; border-radius: 12px;'});
         for (const actor of [this.photo, this.ink, this.label])
