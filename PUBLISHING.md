@@ -12,7 +12,7 @@ The project slug is `focus-ink`. The user-facing name is **Focus Ink**. The GNOM
 
 ## Build and submit
 
-Use GNOME Shell 51 with Make, Python 3, GLib schema tools, GJS, `gnome-extensions`, `unzip`, `dbus-run-session`, `timeout` and `sha256sum`. Linting also needs Node.js 24 and npm. These are development tools only. The preferences test uses Xvfb, xauth and xdotool. Install [Shexli](https://pypi.org/project/shexli/) in a development-only virtual environment. Run the following from the repository root.
+Run the integration tests on both GNOME Shell 50 and 51. Use Wayland with Make, Python 3, GLib schema tools, GJS, `gnome-extensions`, `unzip`, `dbus-run-session`, `timeout` and `sha256sum`. Linting also needs Node.js 24 and npm. These are development tools only. The preferences test uses Xvfb, xauth and xdotool. Install [Shexli](https://pypi.org/project/shexli/) in a development-only virtual environment. Run the following from the repository root.
 
 ```sh
 python3 -m venv .venv

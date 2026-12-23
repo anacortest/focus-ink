@@ -1,6 +1,6 @@
 # Focus Ink architecture
 
-Focus Ink runs inside GNOME Shell 51 on Wayland. A session owns one monitor and one overlay. The extension either magnifies a live desktop or shows a frozen snapshot. Both modes use the same viewport and stroke renderer.
+Focus Ink runs inside GNOME Shell 50 and 51 on Wayland. A session owns one monitor and one overlay. The extension either magnifies a live desktop or shows a frozen snapshot. Both modes use the same viewport and stroke renderer.
 
 ## Processes and ownership
 

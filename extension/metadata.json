@@ -4,6 +4,7 @@
   "description": "Magnify one display while keeping the others at normal size. Draw over live apps or a frozen snapshot. Navigate with keyboard shortcuts, a mouse, or a movable touchscreen pad.\n\nPress Ctrl+Alt+V for live zoom, Ctrl+Alt+Z for frozen zoom, or Ctrl+Alt+D to draw. Customize shortcuts in Preferences.\n\nLive zoom temporarily adjusts the input mapping of touchscreens assigned to the zoomed display. On exit, it restores the prior mapping unless another component has changed it.",
   "url": "https://github.com/anacortest/focus-ink",
   "shell-version": [
+    "50",
     "51"
   ],
   "settings-schema": "org.gnome.shell.extensions.focus-ink",

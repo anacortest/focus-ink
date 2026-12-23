@@ -16,7 +16,7 @@ assert meta["donations"]["custom"] == "https://www.paypal.com/donate/?hosted_but
 assert meta["name"] == "Focus Ink"
 assert meta["uuid"] == "focus-ink@anacortest.github.io"
 assert meta["settings-schema"] == schema
-assert meta["description"].strip() and meta["shell-version"] == ["51"]
+assert meta["description"].strip() and meta["shell-version"] == ["50", "51"]
 assert "version" not in meta, "GNOME Extensions assigns the upload version"
 node = ET.parse(src / xml).find("schema")
 assert node.get("id") == schema

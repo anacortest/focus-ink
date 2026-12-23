@@ -2,7 +2,7 @@
 
 Zoom in on one monitor while the others stay at normal size. Draw over a live app or freeze the screen to annotate a snapshot.
 
-**Supported environment:** GNOME Shell 51 on Wayland (tested on 51.2).
+**Supported environment:** GNOME Shell 50 and 51 on Wayland (tested on 50.5 and 51.2).
 
 ## Installation
 
