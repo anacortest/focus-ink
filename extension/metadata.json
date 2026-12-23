@@ -1,8 +1,9 @@
 {
-  "uuid": "focusink@macropad-utils.local",
+  "uuid": "focus-ink@anacortest.github.io",
   "name": "Focus Ink",
-  "description": "Zoom and annotate a frozen view or magnify one interactive display.",
-  "shell-version": ["51"],
-  "settings-schema": "org.gnome.shell.extensions.focusink",
-  "version": 7
+  "description": "Magnify one display while keeping the others at normal size. Draw over live apps or a frozen snapshot. Navigate with keyboard shortcuts, a mouse, or a movable touchscreen pad.\n\nPress Ctrl+Alt+V for live zoom, Ctrl+Alt+Z for frozen zoom, or Ctrl+Alt+D to draw. Customize shortcuts in Preferences.",
+  "shell-version": [
+    "51"
+  ],
+  "settings-schema": "org.gnome.shell.extensions.focus-ink"
 }

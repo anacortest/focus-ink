@@ -50,7 +50,7 @@ export default class FocusInk extends Extension {
         this.settings = this.getSettings();
         this.actions = new Map();
         for (const op of ['live', 'zoom', 'draw', 'in', 'out']) {
-            const id = Main.wm.addKeybinding('focusink-' + op, this.settings,
+            const id = Main.wm.addKeybinding('focus-ink-' + op, this.settings,
                 Meta.KeyBindingFlags.IGNORE_AUTOREPEAT, Shell.ActionMode.NORMAL,
                 () => this.command(op));
             if (id)
@@ -70,7 +70,7 @@ export default class FocusInk extends Extension {
         Main.layoutManager.disconnect(this.monitorSignal);
         Main.sessionMode.disconnect(this.modeSignal);
         for (const op of this.actions.values())
-            Main.wm.removeKeybinding('focusink-' + op);
+            Main.wm.removeKeybinding('focus-ink-' + op);
         this.actions = this.settings = null;
     }
 

@@ -47,7 +47,7 @@ export default class Preferences extends ExtensionPreferences {
         const names = {live: 'Toggle live zoom', zoom: 'Start or exit zoom', draw: 'Start drawing or switch tools',
             in: 'Zoom in', out: 'Zoom out while active'};
         for (const [op, title] of Object.entries(names)) {
-            const key = 'focusink-' + op;
+            const key = 'focus-ink-' + op;
             const row = new Adw.EntryRow({title, show_apply_button: true,
                 text: settings.get_strv(key)[0] ?? ''});
             row.connect('apply', () => {
@@ -55,7 +55,7 @@ export default class Preferences extends ExtensionPreferences {
                 const [ok, code, mods] = Gtk.accelerator_parse(text);
                 const name = ok ? Gtk.accelerator_name(code, mods) : '';
                 const duplicate = Object.keys(names).some(other => other !== op &&
-                    settings.get_strv('focusink-' + other).some(value => {
+                    settings.get_strv('focus-ink-' + other).some(value => {
                         const [, k, m] = Gtk.accelerator_parse(value);
                         return code === k && mods === m;
                     }));

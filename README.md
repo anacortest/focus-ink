@@ -10,9 +10,19 @@ Focus Ink magnifies one monitor at a time on GNOME Shell 51. Use **live zoom** t
 | `Ctrl+Alt+=` | Zoom in by a factor of 1.25, or start frozen zoom when idle |
 | `Ctrl+Alt+-` | Zoom out while active |
 
-**Compatibility** — Version 7 targets GNOME Shell 51. Tests run on GNOME Shell 51.2 under Wayland. Native X11 sessions are untested. The extension does not check the session protocol at startup.
+**Compatibility** — Focus Ink targets GNOME Shell 51. Tests run on GNOME Shell 51.2 under Wayland. Native X11 sessions are untested. The extension does not check the session protocol at startup.
 
 ## Install or update
+
+**Upgrading from the local prototype?** GNOME treats the published UUID as a separate extension. First disable the old copy to avoid duplicate shortcuts. Optionally copy your saved preferences from the old dconf path. This script preserves both the old settings and any preferences already set for the new extension.
+
+```sh
+gnome-extensions disable focusink@macropad-utils.local
+bash tools/migrate-settings.sh
+```
+
+For a fresh install, skip those two commands. Building from source needs Make, Python 3, GLib schema tools, GJS and GNOME Shell 51. The optional migration also needs the dconf command line tool.
+
 
 From the repository root, run the following command as your desktop user. It validates the schema, runs the coordinate tests and installs the extension under your user data directory.
 
@@ -23,8 +33,8 @@ make install
 Log out and back in to load the new code. Open **Extensions → Focus Ink** to enable it and open preferences, or use the following commands.
 
 ```sh
-gnome-extensions enable focusink@macropad-utils.local
-gnome-extensions prefs focusink@macropad-utils.local
+gnome-extensions enable focus-ink@anacortest.github.io
+gnome-extensions prefs focus-ink@anacortest.github.io
 ```
 
 ## Preferences
@@ -98,13 +108,17 @@ Frozen mode uses GNOME's in-memory screenshot of the whole stage and clips the v
 
 ## Testing and packaging
 
+See [Publishing Focus Ink](PUBLISHING.md) for the upload checklist, reviewer notes and release workflow.
+
+
 The integration test exercises simulated keyboard shortcuts, mouse drawing, live pixel updates, display isolation, touchscreen mapping and restoration, navigation pad gestures, all four corner buttons and live ink placement. Check touch alignment and mixed display scaling on real hardware before relying on them for a presentation.
 
 
 - `make check` validates the settings schema and runs coordinate tests with GJS.
-- `make integration` launches a temporary headless GNOME Shell on a private session bus with two virtual monitors. Requires GNOME Shell 51, dbus-run-session and timeout.
-- `make pack` builds `focusink@macropad-utils.local.shell-extension.zip` in the repository root.
-- `gnome-extensions disable focusink@macropad-utils.local` stops the extension.
+- `make integration` launches a temporary headless GNOME Shell on a private session bus with two virtual monitors. Runs the packaged code and requires GNOME Shell 51, gnome-extensions, unzip, dbus-run-session and timeout.
+- `make pack` builds `focus-ink@anacortest.github.io.shell-extension.zip` in the repository root.
+- `make release` builds and verifies the ZIP, runs the integration test and writes a SHA-256 checksum.
+- `gnome-extensions disable focus-ink@anacortest.github.io` stops the extension.
 
 ## License
 

@@ -5,11 +5,11 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export XDG_DATA_HOME=$tmp/share XDG_CONFIG_HOME=$tmp/config XDG_CACHE_HOME=$tmp/cache XDG_RUNTIME_DIR=$tmp/run HOME=$tmp
 unset WAYLAND_DISPLAY DISPLAY SESSION_MANAGER
-uuid=focusink@macropad-utils.local
+export uuid=$(python3 -c 'import json; print(json.load(open("extension/metadata.json"))["uuid"])')
 dir=$XDG_DATA_HOME/gnome-shell/extensions/$uuid
 mkdir -p "$dir" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
-cp -r extension/* "$dir/"
+unzip -qo "$uuid.shell-extension.zip" -d "$dir"
 glib-compile-schemas --strict "$dir/schemas"
 cat >>"$dir/extension.js" <<'JS'
 const original = FocusInk.prototype.enable;
@@ -238,8 +238,8 @@ FocusInk.prototype.enable = function () {
 JS
 /usr/bin/dbus-run-session -- bash -c '
 gsettings set org.gnome.shell welcome-dialog-last-shown-version 51.2
-gsettings set org.gnome.shell enabled-extensions "[\"focusink@macropad-utils.local\"]"
+gsettings set org.gnome.shell enabled-extensions "[\"$uuid\"]"
 timeout 30 gnome-shell --headless --wayland --no-x11 --virtual-monitor 1280x720 --virtual-monitor 1024x768
 ' >"$tmp/log" 2>&1 || true
-grep -E 'TEST|focusink|JS ERROR|Shell-CRITICAL' "$tmp/log" || tail "$tmp/log"
+grep -E 'TEST|focus-ink|JS ERROR|Shell-CRITICAL' "$tmp/log" || tail "$tmp/log"
 grep -q 'TEST passed' "$tmp/log" && ! grep -q 'JS ERROR' "$tmp/log"
