@@ -1,0 +1,28 @@
+/* Shell's button and osd-window classes supply foreground and background. */
+.focus-ink-key {
+    padding: 0;
+    margin: 0;
+    border-radius: 16px;
+    border: 2px solid transparent;
+}
+.focus-ink-key:checked, .focus-ink-key:active {
+    border-color: -st-accent-color;
+}
+.focus-ink-status {
+    padding: 8px 14px;
+    border-radius: 12px;
+    spacing: 8px;
+}
+.focus-ink-frozen { background-color: black; }
+.focus-ink-swatch {
+    width: 16px;
+    height: 16px;
+    border-radius: 9px;
+    border: 1px solid grey;
+}
+.focus-ink-r { background-color: #ff2933; }
+.focus-ink-g { background-color: #1aff66; }
+.focus-ink-b { background-color: #1a99ff; }
+.focus-ink-y { background-color: #ffd900; }
+.focus-ink-w { background-color: white; }
+.focus-ink-k { background-color: black; }

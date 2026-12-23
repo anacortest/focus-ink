@@ -2,3 +2,5 @@
 /extension/schemas/gschemas.compiled
 /*.shell-extension.zip.sha256
 /build/
+/node_modules/
+/.venv/

@@ -53,6 +53,8 @@ FocusInk.prototype.enable = function () {
             if (this.view.scale !== 2.5) throw Error('zoom shortcut failed');
             await shortcut(Clutter.KEY_d);
             if (!this.pen) throw Error('draw shortcut failed');
+            if (!this.swatch.visible || !this.status.text.includes('Red') || !this.status.text.includes('Esc'))
+                throw Error('frozen pen status missing');
             mouse.notify_button(now(), 1, Clutter.ButtonState.PRESSED);
             await wait();
             mouse.notify_relative_motion(now(), 100, 100);
@@ -133,6 +135,8 @@ FocusInk.prototype.enable = function () {
                 await wait();
                 if (this.pad?.active) throw Error('pad stuck');
             };
+            if (this.pad.keys.some(k => !k.face.accessible_name || k.face.accessible_name.length < 3))
+                throw Error('missing accessible names');
             const oldX = this.view.x;
             await pressPad(1, 0, true);
             if (this.view.x >= oldX) throw Error('pan reverted');
@@ -197,7 +201,7 @@ FocusInk.prototype.enable = function () {
             await pressPad(1, 1);
             console.log('TEST overlay actions passed');
             if (!device.device_matrix.equal(base)) throw Error('touch mapping not restored');
-            if (this.root || this.timer) throw Error('live cleanup failed');
+            if (this.root || this.pointerSignal || this.frame || this.hintTimeout) throw Error('live cleanup failed');
             this.settings.set_boolean('touch-pad', false);
             this.settings.set_string('live-monitor', 'pointer');
             await shortcut(Clutter.KEY_v);
@@ -228,6 +232,56 @@ FocusInk.prototype.enable = function () {
             this.settings.set_string('live-monitor', 'primary');
             await wait();
             if (this.root) throw Error('display setting change did not stop zoom');
+            this.settings.set_boolean('touch-pad', true);
+            await shortcut(Clutter.KEY_v);
+            const moveMouse = async (x, y) => {
+                mouse.notify_absolute_motion(now(), a.x + x, a.y + y);
+                await wait();
+            };
+            const button = async down => {
+                mouse.notify_button(now(), 1, down ? Clutter.ButtonState.PRESSED : Clutter.ButtonState.RELEASED);
+                await wait();
+            };
+            const hit = async (dx, dy) => {
+                const {face} = this.pad.keys.find(k => k.dx === dx && k.dy === dy);
+                await moveMouse(face.x + 28, face.y + 28);
+                if (!face.reactive) throw Error('pad missed pointer');
+                await button(true);
+                await button(false);
+            };
+            await moveMouse(300, 240);
+            if (Math.abs(this.view.x + 300) > 1 || Math.abs(this.view.y + 240) > 1)
+                throw Error('pointer tracking failed ' + this.view.x + ',' + this.view.y);
+            await hit(1, -1);
+            if (this.view.scale !== 2.5 || !this.hint.visible || this.hint.text !== '250%')
+                throw Error('mouse zoom or status failed');
+            await hit(-1, 1);
+            if (!this.pad.drawing) throw Error('mouse pen toggle failed');
+            await hit(-1, 1);
+            if (this.pad.drawing) throw Error('mouse pen release failed');
+            await hit(0, 0);
+            if (this.pad.x > a.width / 2) throw Error('mouse corner switch failed');
+            const pad = this.pad;
+            await moveMouse(pad.x + 28, pad.y + 28);
+            await button(true);
+            await moveMouse(510, 325);
+            await button(false);
+            if (pad.active || Math.abs(pad.x - 482) > 1) throw Error('mouse drag failed');
+            await wait();
+            if (this.hint.visible || this.frame || this.hintTimeout) throw Error('idle source remained');
+            this.view.scale = 16;
+            this.updateLive();
+            await hit(1, -1);
+            if (this.view.scale !== 16 || this.hint.visible)
+                throw Error('disabled zoom activated');
+            console.log('TEST mouse controls and idle cleanup passed');
+            let restored = false;
+            this.touchMappings.unshift({restore() { throw Error('simulated unplug'); }});
+            this.touchMappings.push({restore() { restored = true; }});
+            this.disable();
+            if (!restored || this.root || this.pointerSignal || this.settings || !device.device_matrix.equal(base))
+                throw Error('failure interrupted cleanup');
+            original.call(this);
             first.destroy();
             second.destroy();
             console.log('TEST passed');
@@ -239,7 +293,11 @@ JS
 /usr/bin/dbus-run-session -- bash -c '
 gsettings set org.gnome.shell welcome-dialog-last-shown-version 51.2
 gsettings set org.gnome.shell enabled-extensions "[\"$uuid\"]"
-timeout 30 gnome-shell --headless --wayland --no-x11 --virtual-monitor 1280x720 --virtual-monitor 1024x768
+timeout 37 gnome-shell --headless --wayland --no-x11 --virtual-monitor 1280x720 --virtual-monitor 1024x768
 ' >"$tmp/log" 2>&1 || true
-grep -E 'TEST|focus-ink|JS ERROR|Shell-CRITICAL' "$tmp/log" || tail "$tmp/log"
-grep -q 'TEST passed' "$tmp/log" && ! grep -q 'JS ERROR' "$tmp/log"
+grep -E 'TEST|JS ERROR|Shell-CRITICAL' "$tmp/log" || tail "$tmp/log"
+grep -q 'TEST passed' "$tmp/log"
+grep -q 'Focus Ink cleanup failed Error: simulated unplug' "$tmp/log"
+if grep -E 'JS ERROR|Shell-CRITICAL' "$tmp/log" | grep -v 'Focus Ink cleanup failed Error: simulated unplug'; then
+    exit 1
+fi

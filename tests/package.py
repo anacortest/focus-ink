@@ -11,6 +11,8 @@ src = root / "extension"
 meta = json.loads((src / "metadata.json").read_text())
 schema = "org.gnome.shell.extensions.focus-ink"
 xml = f"schemas/{schema}.gschema.xml"
+assert meta["url"] == "https://github.com/anacortest/focus-ink"
+assert meta["donations"]["custom"] == "https://www.paypal.com/donate/?hosted_button_id=B9X7MVK25XRS6"
 assert meta["name"] == "Focus Ink"
 assert meta["uuid"] == "focus-ink@anacortest.github.io"
 assert meta["settings-schema"] == schema
@@ -25,7 +27,7 @@ assert all(f"focus-ink-{op}" in keys for op in ("live", "zoom", "draw", "in", "o
 if len(sys.argv) > 1:
     path = Path(sys.argv[1])
     assert path.name == meta["uuid"] + ".shell-extension.zip"
-    files = ("metadata.json", "extension.js", "prefs.js", "view.js", "touch.js", "pad.js", xml)
+    files = ("metadata.json", "extension.js", "prefs.js", "view.js", "touch.js", "pad.js", "stylesheet.css", xml)
     expected = {name: src / name for name in files}
     expected["LICENSE"] = root / "LICENSE"
     with ZipFile(path) as archive:

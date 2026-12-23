@@ -1,0 +1,11 @@
+{
+  "name": "focus-ink",
+  "private": true,
+  "scripts": {
+    "lint": "make lint"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0"
+  }
+}

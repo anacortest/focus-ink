@@ -15,6 +15,16 @@ function contains(m, x, y) {
     return x >= m.x && y >= m.y && x < m.x + m.width && y < m.y + m.height;
 }
 
+// A disconnected input device must not prevent releasing unrelated resources.
+function cleanup(release) {
+    try {
+        release();
+    } catch (error) {
+        console.error('Focus Ink cleanup failed', error);
+    }
+}
+
+const colorNames = {r: 'Red', g: 'Green', b: 'Blue', y: 'Yellow', w: 'White', k: 'Black'};
 const colors = {
     r: [1, .16, .2], g: [.1, 1, .4], b: [.1, .6, 1],
     y: [1, .85, 0], w: [1, 1, 1], k: [0, 0, 0],
@@ -65,32 +75,63 @@ export default class FocusInk extends Extension {
     }
 
     disable() {
-        this.close();
-        this.settings.disconnect(this.targetSignal);
-        Main.layoutManager.disconnect(this.monitorSignal);
-        Main.sessionMode.disconnect(this.modeSignal);
-        for (const op of this.actions.values())
-            Main.wm.removeKeybinding('focus-ink-' + op);
-        this.actions = this.settings = null;
+        try {
+            this.close();
+        } finally {
+            cleanup(() => this.settings.disconnect(this.targetSignal));
+            cleanup(() => Main.layoutManager.disconnect(this.monitorSignal));
+            cleanup(() => Main.sessionMode.disconnect(this.modeSignal));
+            for (const op of this.actions.values())
+                cleanup(() => Main.wm.removeKeybinding('focus-ink-' + op));
+            this.actions = null;
+            this.settings = null;
+        }
     }
 
     close() {
         this.pending = null;
-        if (this.timer)
-            GLib.Source.remove(this.timer);
-        this.timer = this.anchor = this.lastScale = null;
-        for (const mapping of this.touchMappings ?? [])
-            mapping.restore();
-        this.touchMappings = null;
-        this.pad = this.lastPointer = null;
-        if (this.live)
-            global.compositor.enable_unredirect();
-        this.live = false;
-        if (this.grab)
-            Main.popModal(this.grab);
-        this.root?.destroy();
-        this.root = this.grab = this.photo = this.ink = this.label = null;
-        this.drag = this.strokes = this.view = this.monitor = null;
+        try {
+            if (this.pointerSignal)
+                cleanup(() => this.tracker.disconnect(this.pointerSignal));
+            if (this.frame)
+                cleanup(() => global.compositor.get_laters().remove(this.frame));
+            if (this.hintTimeout)
+                cleanup(() => GLib.Source.remove(this.hintTimeout));
+            cleanup(() => this.pad?.destroy());
+            for (const mapping of this.touchMappings ?? [])
+                cleanup(() => mapping.restore());
+        } finally {
+            if (this.live)
+                cleanup(() => global.compositor.enable_unredirect());
+            if (this.grab)
+                cleanup(() => Main.popModal(this.grab));
+            if (this.rootSignal)
+                cleanup(() => this.root.disconnect(this.rootSignal));
+            if (this.repaintSignal)
+                cleanup(() => this.ink.disconnect(this.repaintSignal));
+            cleanup(() => this.ink?.destroy());
+            cleanup(() => this.photo?.destroy());
+            cleanup(() => this.swatch?.destroy());
+            cleanup(() => this.status?.destroy());
+            cleanup(() => this.label?.destroy());
+            cleanup(() => this.hint?.destroy());
+            cleanup(() => this.root?.destroy());
+            this.ink = null;
+            this.photo = null;
+            this.label = null;
+            this.hint = null;
+            this.root = null;
+            this.tracker = null;
+            this.rootSignal = this.repaintSignal = this.pointerSignal = 0;
+            this.frame = this.hintTimeout = 0;
+            this.status = null;
+            this.swatch = null;
+            this.grab = null;
+            this.touchMappings = this.pad = this.lastPointer = null;
+            this.anchor = this.lastScale = null;
+            this.live = false;
+            this.drag = this.strokes = this.view = this.monitor = null;
+        }
     }
 
     startLive() {
@@ -129,22 +170,44 @@ export default class FocusInk extends Extension {
             .filter(d => d.get_device_type() === Clutter.InputDeviceType.TOUCHSCREEN_DEVICE &&
                 d.device_matrix?.is_2d())
             .map(d => new TouchMapping(d));
+        this.tracker = global.backend.get_cursor_tracker();
         this.updateLive();
-        if (this.settings.get_boolean('touch-pad') && this.touchMappings.some(m => m.applied)) {
-            this.pad = new NavigationPad(this.root, (dx, dy, fraction) => {
+        if (this.settings.get_boolean('touch-pad')) {
+            this.pad = new NavigationPad(this.root, this.touchMappings.some(m => m.applied), (dx, dy, fraction) => {
                 const v = this.view;
                 v.move(v.x - dx * v.width * fraction, v.y - dy * v.height * fraction);
                 this.anchor = [v.x / (1 - v.scale), v.y / (1 - v.scale)];
                 this.renderLive();
             }, action => this.padAction(action));
             this.pad.update(this.view);
+            this.pad.pointerAt(x - monitor.x, y - monitor.y);
         }
         // Pad buttons consume their own touches before they bubble here.
-        this.root.connect('event', (_, event) => this.drawLive(event));
-        this.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
-            this.updateLive();
-            this.pad?.tick();
-            return GLib.SOURCE_CONTINUE;
+        this.rootSignal = this.root.connect('event', (_, event) => this.drawLive(event));
+        this.pointerSignal = this.tracker.connect('position-invalidated', () => {
+            if (this.frame)
+                return;
+            this.frame = global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
+                this.frame = 0;
+                this.updateLive();
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+        this.hint = new St.Label({style_class: 'osd-window focus-ink-status', x: 16, y: 16});
+        this.root.add_child(this.hint);
+        this.showZoom();
+    }
+
+    showZoom() {
+        this.hint.text = Math.round(this.view.scale * 100) + '%';
+        this.hint.y = this.label?.visible ? this.label.y + this.label.get_preferred_height(-1)[1] + 8 : 16;
+        this.hint.show();
+        if (this.hintTimeout)
+            GLib.Source.remove(this.hintTimeout);
+        this.hintTimeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1100, () => {
+            this.hintTimeout = 0;
+            this.hint.hide();
+            return GLib.SOURCE_REMOVE;
         });
     }
 
@@ -161,12 +224,13 @@ export default class FocusInk extends Extension {
             this.strokes = [];
             this.createInk(this.monitor.width, this.monitor.height);
             this.root.insert_child_above(this.ink, this.photo);
-            this.label = new St.Label({x: 16, y: 16, text: 'Live pen',
-                style: 'background-color: #2563eb; color: white; padding: 8px 14px; border-radius: 12px;'});
+            this.label = new St.Label({x: 16, y: 16, text: 'Live Pen · Turning off clears ink',
+                style_class: 'osd-window focus-ink-status'});
             this.root.add_child(this.label);
         }
         this.root.reactive = !this.root.reactive;
         this.label.visible = this.root.reactive;
+        this.hint.hide();
         this.drag = null;
         this.strokes.length = 0;
         this.ink.queue_repaint();
@@ -191,7 +255,7 @@ export default class FocusInk extends Extension {
         // Mouse coordinates are still in the displayed viewport.
         const point = () => {
             const local = this.local(event.get_coords());
-            return mouse ? this.view.point(...local) : local;
+            return mouse || !this.touchMappings.some(m => m.applied) ? this.view.point(...local) : local;
         };
         if ((type === T.TOUCH_BEGIN || type === T.BUTTON_PRESS) && !this.drag) {
             this.drag = {slot, points: [point()], shape: 'pen',
@@ -210,7 +274,8 @@ export default class FocusInk extends Extension {
     }
 
     updateLive() {
-        const [x, y] = global.get_pointer();
+        const [point] = this.tracker.get_pointer();
+        const {x, y} = point;
         const v = this.view;
         // Hold the last position on exit. Never move the zoom to a neighbour.
         const inside = contains(this.monitor, x, y);
@@ -219,9 +284,8 @@ export default class FocusInk extends Extension {
         if (!moved && this.lastScale === v.scale)
             return;
         this.lastPointer = [x, y];
-        if (moved && inside && !this.root.reactive) {
-            if (this.pad?.active)
-                this.pad.stop();
+        const onPad = this.pad?.pointerAt(x - this.monitor.x, y - this.monitor.y);
+        if (moved && inside && !this.root.reactive && !onPad && !this.pad?.active) {
             this.anchor = this.local([x, y]);
         } else if (this.lastScale === v.scale) {
             return;
@@ -252,8 +316,10 @@ export default class FocusInk extends Extension {
             this.view.scale = Math.min(16, this.view.scale * (op === 'in' ? 1.25 : 0.8));
             if (this.view.scale <= 1)
                 this.close();
-            else
+            else {
                 this.updateLive();
+                this.showZoom();
+            }
             return;
         }
         if (op === 'live') {
@@ -307,7 +373,7 @@ export default class FocusInk extends Extension {
 
     createInk(width, height) {
         this.ink = new St.DrawingArea({width, height});
-        this.ink.connect('repaint', area => {
+        this.repaintSignal = this.ink.connect('repaint', area => {
             const cr = area.get_context();
             try {
                 cr.translate(this.view.x, this.view.y);
@@ -334,15 +400,18 @@ export default class FocusInk extends Extension {
             this.view.zoom(this.settings.get_int('initial-zoom'), x - monitor.x, y - monitor.y);
 
         this.root = new St.Widget({reactive: true, clip_to_allocation: true,
-            x: monitor.x, y: monitor.y, width, height, style: 'background-color: black;'});
+            x: monitor.x, y: monitor.y, width, height, style_class: 'focus-ink-frozen'});
         this.photo = new Clutter.Actor({content, width: global.stage.width,
             height: global.stage.height});
         this.createInk(width, height);
-        this.label = new St.Label({x: 16, y: 16,
-            style: 'background-color: rgba(15,18,26,0.86); color:white; padding: 8px 14px; border-radius: 12px;'});
+        this.label = new St.BoxLayout({x: 16, y: 16, style_class: 'osd-window focus-ink-status'});
+        this.swatch = new St.Widget({y_align: Clutter.ActorAlign.CENTER});
+        this.status = new St.Label();
+        this.label.add_child(this.swatch);
+        this.label.add_child(this.status);
         for (const actor of [this.photo, this.ink, this.label])
             this.root.add_child(actor);
-        this.root.connect('captured-event', (_, event) => {
+        this.rootSignal = this.root.connect('captured-event', (_, event) => {
             try {
                 this.handle(event);
             } catch (error) {
@@ -360,8 +429,13 @@ export default class FocusInk extends Extension {
         const v = this.view;
         this.photo.set_position(...v.frame(this.monitor));
         this.photo.set_scale(v.scale, v.scale);
-        const tool = this.pen ? 'Pen · ' + this.color.toUpperCase() + ' · ' + this.width + ' px' : 'Pan';
-        this.label.text = v.scale.toFixed(2) + '×    ' + tool + '    D switch    H hide    Esc exit';
+        this.swatch.visible = this.pen;
+        this.swatch.style_class = 'focus-ink-swatch focus-ink-' + this.color;
+        const tool = this.pen ? colorNames[this.color] + ' · ' + this.width + ' px' : 'Pan';
+        const scale = Math.round(v.scale * 100) + '%';
+        this.status.text = scale + '   ' + tool + '   D Switch   H Hide   Esc Exit';
+        if (this.label.get_preferred_width(-1)[1] > v.width - 32)
+            this.status.text = scale + '   Esc Exit\n' + tool;
         this.ink.queue_repaint();
     }
 
